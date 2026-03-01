@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistem Scan 1 Kode 1 Baris</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+body{
+    font-family: Arial;
+    margin:0;
+    padding:15px;
+    background:#f4f4f4;
+}
+
+h2{
+    text-align:center;
+}
+
+/* Supaya HP tidak berdampingan */
+.container{
+    display:block;
+}
+
+/* Kamera */
+.camera-panel{
+    width:100%;
+}
+
+#perluScanner,
+#dikirimScanner,
+#returnScanner{
+    width:100%;
+    max-height:200px;
+    overflow:hidden;
+    margin-bottom:10px;
+}
+
+/* TABEL */
+table{
+    width:100%;
+    border-collapse:collapse;
+    background:white;
+    margin-top:15px;
+}
+
+th, td{
+    border:1px solid #ddd;
+    padding:8px;
+    text-align:center;
+    font-size:14px;
+}
+
+th{
+    background:#007bff;
+    color:white;
+}
+
+button{
+    padding:10px;
+    width:100%;
+    margin-bottom:10px;
+    font-size:14px;
+}
+
+.camera-icon{
+    cursor:pointer;
+    font-size:24px;
+    user-select:none;
+}
+
+.camera-icon:hover{
+    opacity:0.7;
+}
+
+.product-image{
+    max-width:100px;
+    max-height:100px;
+    cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Sistem Scan 1 Kode 1 Baris</h2>
+
+<div class="container">
+
+<input type="file" id="imageInput" accept="image/*" style="display:none;">
+<input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none;">
+
+<div class="camera-panel">
+<button onclick="startScanner('perlu')">Scan Perlu Dikirim</button>
+<div id="perluScanner"></div>
+
+<button onclick="startScanner('dikirim')">Scan Dikirim</button>
+<div id="dikirimScanner"></div>
+
+<button onclick="startScanner('return')">Scan Return</button>
+<div id="returnScanner"></div>
+</div>
+
+<table>
+<thead>
+<tr>
+<th>NO</th>
+<th>Kamera Produk</th>
+<th>Perlu</th>
+<th>Dikirim</th>
+<th>Return</th>
+<th>Aksi</th>
+</tr>
+</thead>
+<tbody id="tableBody"></tbody>
+</table>
+
+</div>
+
+<script>
+
+let dataBarang = {};
+
+function saveData(){
+    localStorage.setItem("dataBarang", JSON.stringify(dataBarang));
+}
+
+function loadData(){
+    const saved = localStorage.getItem("dataBarang");
+    if(saved){
+        dataBarang = JSON.parse(saved);
+        renderTable();
+    }
+}
+
+function clearData(){
+    if(confirm("Yakin ingin menghapus semua data?")){
+        dataBarang = {};
+        localStorage.removeItem("dataBarang");
+        renderTable();
+    }
+}
+
+function deleteItem(kode){
+    if(confirm("Yakin ingin menghapus data produk: " + kode + "?")){
+        delete dataBarang[kode];
+        saveData();
+        renderTable();
+    }
+}
+
+function editItem(kode){
+    let item = dataBarang[kode];
+    if(!item) return;
+    
+    let newKode = prompt("Edit Kode Produk:", kode);
+    if(newKode && newKode !== kode){
+        if(dataBarang[newKode]){
+            alert("Kode sudah ada!");
+            return;
+        }
+        dataBarang[newKode] = dataBarang[kode];
+        delete dataBarang[kode];
+    }
+    
+    let perlu = prompt("Edit Status Perlu:", item.perlu);
+    if(perlu !== null) item.perlu = perlu || '';
+    
+    let dikirim = prompt("Edit Status Dikirim:", item.dikirim);
+    if(dikirim !== null) item.dikirim = dikirim || '';
+    
+    let returns = prompt("Edit Status Return:", item.return);
+    if(returns !== null) item.return = returns || '';
+    
+    saveData();
+    renderTable();
+}
+
+function playBeep(){
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = audioContext.createOscillator();
+    const gainNode = audioContext.createGain();
+    
+    oscillator.connect(gainNode);
+    gainNode.connect(audioContext.destination);
+    
+    oscillator.frequency.value = 800; // Frekuensi suara
+    oscillator.type = "sine";
+    
+    gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+    
+    oscillator.start(audioContext.currentTime);
+    oscillator.stop(audioContext.currentTime + 0.1);
+}
+
+function renderTable(){
+    const tbody = document.getElementById("tableBody");
+    tbody.innerHTML = "";
+    let no = 1;
+
+    for(let kode in dataBarang){
+        let item = dataBarang[kode];
+        let cameraContent = item.image ? `<img src="${item.image}" class="product-image" onclick="clickCamera('${kode}')" title="Klik untuk ubah foto">` : `<span class="camera-icon" onclick="clickCamera('${kode}')">📷</span>`;
+
+        tbody.innerHTML += `
+        <tr>
+            <td>${no++}</td>
+            <td>${cameraContent}</td>
+            <td>${item.perlu}</td>
+            <td>${item.dikirim}</td>
+            <td>${item.return}</td>
+            <td>
+                <button onclick="editItem('${kode}')" style="background: #007bff; color: white; padding: 5px 10px; margin-right: 5px; border: none; cursor: pointer;">✏️ Edit</button>
+                <button onclick="deleteItem('${kode}')" style="background: #dc3545; color: white; padding: 5px 10px; border: none; cursor: pointer;">🗑️ Hapus</button>
+            </td>
+        </tr>
+        `;
+    }
+}
+
+function updateStatus(kode, tipe){
+
+    if(!dataBarang[kode]){
+        dataBarang[kode] = {
+            perlu: '✓',
+            dikirim: '',
+            return: '',
+            image: null
+        };
+    }
+
+    if(tipe === 'perlu'){
+        dataBarang[kode].perlu = '✓';
+    } else if(tipe === 'dikirim'){
+        dataBarang[kode].dikirim = '✓';
+    } else if(tipe === 'return'){
+        dataBarang[kode].return = '✓';
+    }
+
+    playBeep();
+    saveData();
+    renderTable();
+}
+
+function clickCamera(kode){
+    let choice = prompt("Pilih:\n1. Ambil Foto\n2. Upload Gambar", "1");
+    
+    if(choice === "1"){
+        document.getElementById("cameraInput").onchange = function(e){
+            let file = e.target.files[0];
+            if(file){
+                let reader = new FileReader();
+                reader.onload = function(event){
+                    if(!dataBarang[kode]){
+                        dataBarang[kode] = {perlu: '✓', dikirim: '', return: '', image: null};
+                    }
+                    dataBarang[kode].image = event.target.result;
+                    saveData();
+                    renderTable();
+                };
+                reader.readAsDataURL(file);
+            }
+        };
+        document.getElementById("cameraInput").click();
+    } else if(choice === "2"){
+        document.getElementById("imageInput").onchange = function(e){
+            let file = e.target.files[0];
+            if(file){
+                let reader = new FileReader();
+                reader.onload = function(event){
+                    if(!dataBarang[kode]){
+                        dataBarang[kode] = {perlu: '✓', dikirim: '', return: '', image: null};
+                    }
+                    dataBarang[kode].image = event.target.result;
+                    saveData();
+                    renderTable();
+                };
+                reader.readAsDataURL(file);
+            }
+        };
+        document.getElementById("imageInput").click();
+    }
+}
+
+function startScanner(tipe){
+    const scannerId = tipe + "Scanner";
+    const html5QrCode = new Html5Qrcode(scannerId);
+
+    html5QrCode.start(
+        { facingMode: "environment" },
+        {
+            fps: 10,
+            qrbox: { width: 220, height: 100 } // lebih kecil & cocok barcode panjang
+        },
+        (decodedText) => {
+            updateStatus(decodedText, tipe);
+            html5QrCode.stop();
+            document.getElementById(scannerId).innerHTML = "";
+        },
+        () => {}
+    ).catch(err => {
+        alert("Kamera gagal: " + err);
+    });
+}
+
+// Load data saat halaman pertama kali dibuka
+window.addEventListener('DOMContentLoaded', loadData);
+
+</script>
+
+</body>
+</html>
